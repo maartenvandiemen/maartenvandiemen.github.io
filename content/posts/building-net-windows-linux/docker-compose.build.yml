@@ -1,0 +1,28 @@
+# Local and CI build, in one command:
+#   docker compose -f docker-compose.build.yml run --build --rm ci
+#
+# Optional environment variables:
+#   BUILD_CONFIGURATION  Release (default) or Debug
+#   RESULTS_DIR          where the .trx files go        (default ./TestResults)
+#   ARTIFACTS_DIR        where todoItemsApi/ and SQL/ go (default ./artifacts)
+#   HOST_UID, HOST_GID   give the output files to this user (Linux CI: HOST_UID=$(id -u) HOST_GID=$(id -g))
+services:
+  ci:
+    build:
+      context: .
+      dockerfile: build.Dockerfile
+      target: ci
+      args:
+        BUILD_CONFIGURATION: ${BUILD_CONFIGURATION:-Release}
+    volumes:
+      # The integration tests start SQL Server through Testcontainers.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${RESULTS_DIR:-./TestResults}:/results
+      - ${ARTIFACTS_DIR:-./artifacts}:/out
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    environment:
+      # Where Testcontainers reaches the containers it starts (the test process itself runs in a container).
+      TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+      HOST_UID: ${HOST_UID:-}
+      HOST_GID: ${HOST_GID:-}
