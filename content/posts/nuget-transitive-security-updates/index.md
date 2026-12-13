@@ -44,16 +44,6 @@ dotnet package update --vulnerable --project <project>
 It upgrades vulnerable packages to the lowest version that is higher than the current one and has no known vulnerabilities, and it promotes vulnerable transitive packages to direct references. 
 Exactly the pin from above.
 
-### Gotcha: NuGetAuditMode
-`dotnet package update --vulnerable` only fixes what `dotnet restore` reports. For projects that target anything below `net10.0`, `NuGetAuditMode` defaults to `direct`: restore then doesn't report transitive vulnerabilities, and the command *silently changes nothing*. 
-This cost me some time.
-
-The fix doesn't require touching any repository. MSBuild reads environment variables as properties, so this is enough:
-
-```powershell
-$env:NuGetAuditMode = 'all'
-```
-
 ## Known limitation: NU1605
 `dotnet package update --vulnerable` picks the lowest safe version of every package separately.
 That goes wrong when a package and its dependency are both vulnerable.
