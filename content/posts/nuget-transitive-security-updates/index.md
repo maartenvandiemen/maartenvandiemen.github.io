@@ -29,10 +29,12 @@ So you fix a vulnerable transitive package by adding it as a direct reference at
 ```
 
 ## Let .NET do the work
-You don't have to find the safe versions yourself. After a `dotnet restore`, the command below lists every vulnerable package, including the transitive ones:
+You don't have to find the safe versions yourself. 
+The command below lists every vulnerable package, including the transitive ones. 
+Since .NET 10 it restores the project itself when needed:
 
 ```bash
-dotnet list <project> package --vulnerable --include-transitive
+dotnet package list --project <project> --vulnerable --include-transitive
 ```
 
 And since the .NET 10 SDK there's a command that fixes them:
@@ -86,28 +88,28 @@ Tip if you use CPM: turn on transitive pinning. It solves part of this problem b
 A pin is a direct reference that nobody really asked for, and it stays after the parent package has moved past it.
 Later on it can hold a package back, or cause an NU1605 of its own when the parent needs a newer version.
 So treat the pins as temporary: when you update the package that brought in the vulnerable dependency, check whether the pin is still needed and remove it if it isn't.
-Renovate will keep the pins themselves up to date, because to Renovate they are now ordinary direct references.
+
+To make that easy, the script puts a comment above every pin it adds, with the advisory it fixes and the packages that need it:
+
+```xml
+<!-- Security pin: https://github.com/advisories/GHSA-… Transitive Microsoft.Bcl.Cryptography 10.0.2 was vulnerable, required by Azure.Identity. Remove once these bring in a safe version. -->
+<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+```
+
+Search for "Security pin" and check each one with `dotnet nuget why <project> <package>` when updating dependencies.
 
 ## The pipeline
-I automated this with a PowerShell script in a weekly Azure DevOps pipeline. For every repository in the project it:
+The pipeline runs weekly and opens one pull request per repository. PRs are never auto-completed. Its options and features:
 
-1. clones the default branch
-2. runs the commands above for every project with vulnerable transitive packages
-3. pushes the result to a branch and opens a PR (or updates the open one), committed as the owner of the PAT
+- **Dry run**: shows the diff and the PR it would create, without pushing anything.
+- **Severity filter**: fixes only high and critical advisories by default.
+- **Repository selection**: include and exclude repositories by name or wildcard pattern.
+- **Custom nuget.config**: one config for every project, for repositories that keep theirs next to the solution.
+- **Warnings as errors**: projects that turn audit warnings into errors would block the very fix. The script keeps them as warnings during the run, without changing the repository.
+- **Safe PR updates**: an open PR is only updated when the pins change and never overwritten after a manual commit. A PR that is no longer needed is abandoned.
+- **Clear results**: NU1605, skipped CPM projects and failed restores show up as warnings, and the run ends as SucceededWithIssues.
 
-PRs are never auto-completed: they're reviewed like any other PR. A `dryRun` parameter shows what would change without pushing anything.
-
-- [pin-transitive-vulnerabilities.ps1](https://github.com/maartenvandiemen/transitive-nuget-updater/blob/main/pin-transitive-vulnerabilities.ps1)
-- [pin-transitive-vulnerabilities.yml](https://github.com/maartenvandiemen/transitive-nuget-updater/blob/main/pin-transitive-vulnerabilities.yml)
-
-Requirements: the .NET 10 SDK or newer, PowerShell 7 and the Azure CLI (all available on the `ubuntu-latest` agent), and a PAT with Code (Read & Write) and Packaging (Read).
-
-A PAT with Code (Read & Write) can push to every repository in the project, so I'd create it for a dedicated service account rather than your own user. 
-That also makes the PRs easy to recognise.
-
-## Next steps
-Next, I want to see whether AI can help, especially with the NU1605 scenario. 
-More on this in a future blog post.
-
-The full script and pipeline are on [GitHub](https://github.com/maartenvandiemen/transitive-nuget-updater). 
-Feedback and PRs are welcome.
+It needs the .NET 10 SDK or newer, PowerShell 7 and the Azure CLI, all available on `ubuntu-latest`.
+The script, pipeline and a README with all parameters are on [my GitHub repo](https://github.com/maartenvandiemen/transitive-nuget-updater).
+We already use it on the project I'm working on.
+Try it out, adapt it to your needs, and share feedback or suggestions through issues and pull requests!
